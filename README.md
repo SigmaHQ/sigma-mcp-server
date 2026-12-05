@@ -322,6 +322,12 @@ most 50 000 detection values after modifier expansion (`windash` turns a
 value into up to 125, `base64offset` into 3); larger input is reported with
 `error_class: "TooManyValues"` and not parsed.
 
+Unknown validator identifiers are reported with `validator: "configuration"`
+and `type: "UnknownValidator"`.  If `validator_names` and `exclusions` leave no
+validator active, the call returns a single issue with
+`validator: "configuration"` and `type: "NoActiveValidator"` instead of an
+empty array.
+
 An **empty array** means the rule passed all active validators.
 
 ---
@@ -346,7 +352,11 @@ affects other clients; pass `validator_names` and `exclusions` to
 **Returns**
 
 On success: `{"validator_names": ..., "exclusions": [...]}` confirming the stored config.  
-On error: `{"error": "<description>"}` when an unknown identifier is supplied.
+On error: `{"error": "<description>"}` when an unknown identifier is supplied, or
+when the configuration would leave no validator active. Nothing is stored on error.
+
+FastMCP expires session state 24 hours after it was last written; after that the
+default configuration (all validators) applies again.
 
 **Example – exclude a single validator:**
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-import httpx
+from sigma.mcp.knowledge.fetch import fetch_cached
 
 # ---------------------------------------------------------------------------
 # Sigma specification URLs (fetched once, cached for server lifetime)
@@ -34,14 +34,10 @@ async def fetch_spec(url: str) -> str:
     """Fetch *url* and return the response text.
 
     Results are cached in ``_spec_cache`` keyed by URL so that each remote
-    document is fetched at most once per server process lifetime.
+    document is fetched at most once per server process lifetime, also when
+    several requests for it arrive concurrently.
     """
-    if url not in _spec_cache:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=30) as client:
-            response = await client.get(url)
-            response.raise_for_status()
-            _spec_cache[url] = response.text
-    return _spec_cache[url]
+    return await fetch_cached(_spec_cache, url, url)
 
 
 # ---------------------------------------------------------------------------

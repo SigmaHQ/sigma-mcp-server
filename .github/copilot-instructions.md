@@ -36,6 +36,7 @@ sigma/mcp/
         index.py           # @mcp.tool handlers for search and statistics
         pipelines.py       # @mcp.tool handlers for processing pipelines
     knowledge/
+        fetch.py           # download remote documents once (shared cache helper)
         specification.py   # fetch + parse the Sigma specification documents
         windows_events.py  # Windows event index + on-demand event docs
         logsources.py      # curated logsource knowledge (fields, event IDs, tips)
@@ -135,10 +136,13 @@ CI: `.github/workflows/tests.yml` runs black, mypy and pytest on Python
   `description` and `severity` are `ClassVar` on the class, not instance fields.
 
 ### Session State Keys
-- `"validator_names"` – `list[str] | None` – explicit allow-list of validator
-  identifiers, or `None` to use all validators.
-- `"excluded_validators"` – `list[str]` – validator identifiers to exclude
-  after the allow-list is applied.
+- `"validator_config"` – `dict` – the validator configuration, stored as a
+  single value so that it is always read as a consistent pair:
+  - `"validator_names"` – `list[str] | None` – explicit allow-list of validator
+    identifiers, or `None` to use all validators.
+  - `"exclusions"` – `list[str]` – validator identifiers to exclude after the
+    allow-list is applied.
+- FastMCP expires session state 24 hours after it was last written.
 
 ### Resources
 - `sigma://validators` – returns `dict[str, str]` (identifier → docstring).
