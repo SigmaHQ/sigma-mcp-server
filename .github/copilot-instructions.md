@@ -36,6 +36,7 @@ sigma/mcp/
         index.py           # @mcp.tool handlers for search and statistics
         pipelines.py       # @mcp.tool handlers for processing pipelines
     knowledge/
+        fetch.py           # download remote documents once (shared cache helper)
         specification.py   # fetch + parse the Sigma specification documents
         windows_events.py  # Windows event index + on-demand event docs
         logsources.py      # curated logsource knowledge (fields, event IDs, tips)
