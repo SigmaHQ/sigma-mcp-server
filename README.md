@@ -322,6 +322,12 @@ most 50 000 detection values after modifier expansion (`windash` turns a
 value into up to 125, `base64offset` into 3); larger input is reported with
 `error_class: "TooManyValues"` and not parsed.
 
+Unknown validator identifiers are reported with `validator: "configuration"`
+and `type: "UnknownValidator"`.  If `validator_names` and `exclusions` leave no
+validator active, the call returns a single issue with
+`validator: "configuration"` and `type: "NoActiveValidator"` instead of an
+empty array.
+
 An **empty array** means the rule passed all active validators.
 
 ---

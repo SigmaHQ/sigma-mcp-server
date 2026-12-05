@@ -450,6 +450,30 @@ class TestConfigureValidators:
             assert "identifier_existence" in validators_hit
 
     @pytest.mark.anyio
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            {"validator_names": []},
+            {
+                "validator_names": ["identifier_existence"],
+                "exclusions": ["identifier_existence"],
+            },
+            {"exclusions": sorted(all_validators)},
+        ],
+    )
+    async def test_validate_rule_with_no_active_validator_reports_it(
+        self, arguments: dict[str, Any]
+    ) -> None:
+        async with Client(mcp) as client:
+            result = await client.call_tool(
+                "validate_rule", {"rule_yaml": RULE_NO_ID, **arguments}
+            )
+        (issue,) = result.data
+        assert issue["validator"] == "configuration"
+        assert issue["type"] == "NoActiveValidator"
+        assert issue["severity"] == "high"
+
+    @pytest.mark.anyio
     async def test_config_is_stored_with_a_single_state_write(self) -> None:
         from unittest.mock import AsyncMock
 
@@ -465,13 +489,20 @@ class TestConfigureValidators:
                         "exclusions": [],
                     },
                 )
-        assert set_state.await_count == 1
-        assert set_state.await_args is not None
-        _key, value = set_state.await_args.args
-        assert value == {
-            "validator_names": ["identifier_existence"],
-            "exclusions": [],
-        }
+        # Only the tool's own writes count: FastMCP may store state of its own.
+        writes = [
+            call.args
+            for call in set_state.await_args_list
+            if call.args
+            and call.args[0]
+            in ("validator_config", "validator_names", "excluded_validators")
+        ]
+        assert writes == [
+            (
+                "validator_config",
+                {"validator_names": ["identifier_existence"], "exclusions": []},
+            )
+        ]
 
     @pytest.mark.anyio
     async def test_empty_exclusions_list_clears_exclusions(self) -> None:

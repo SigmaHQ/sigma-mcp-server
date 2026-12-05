@@ -39,6 +39,11 @@ _current_exclusions: list[str] = []
 
 _SHARED_TRANSPORTS = ("sse", "streamable-http")
 
+_NO_ACTIVE_VALIDATOR = (
+    "The configuration leaves no validator active; "
+    "validate_rule would report no issues for every rule."
+)
+
 
 def _single_client(ctx: Context) -> bool:
     """Return ``True`` when this process serves only the calling client."""
@@ -92,6 +97,9 @@ async def validate_rule(
         reported the same way.  Issues of type ``ValidatorError`` (a
         validator crashed) and ``ValidatorSkipped`` (its MITRE ATT&CK or
         D3FEND data is not available yet) are not problems with the rule.
+        Unknown validator identifiers (``UnknownValidator``) and arguments
+        that leave no validator active (``NoActiveValidator``) are reported
+        with ``validator: configuration`` and the rule is not validated.
         An empty list means no issues were found.
     """
     invalid = _unknown((validator_names or []) + (exclusions or []))
@@ -119,6 +127,17 @@ async def validate_rule(
             if _single_client(ctx) and _current_exclusions:
                 exclusions = _current_exclusions
     active = get_active_validators(validator_names, exclusions or [])
+    if not active:
+        # An empty set would report every rule as having no issues.
+        return [
+            {
+                "validator": "configuration",
+                "type": "NoActiveValidator",
+                "severity": "high",
+                "description": _NO_ACTIVE_VALIDATOR,
+                "rules": [],
+            }
+        ]
 
     # Validators whose MITRE data is not loaded yet would block on a
     # download; skip them and say so (see sigma.mcp.reference_data).
@@ -192,10 +211,7 @@ async def configure_validators(
         return {"error": f"Unknown validators in exclusions: {invalid_exc}"}
 
     if not get_active_validators(validator_names, exc_list):
-        return {
-            "error": "The configuration leaves no validator active; "
-            "validate_rule would report no issues for every rule."
-        }
+        return {"error": _NO_ACTIVE_VALIDATOR}
 
     result: dict[str, Any] = {
         "validator_names": validator_names,
