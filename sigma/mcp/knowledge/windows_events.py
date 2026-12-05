@@ -12,7 +12,7 @@ import importlib.resources
 import json
 import re
 
-from sigma.mcp.knowledge.specification import fetch_cached
+from sigma.mcp.knowledge.fetch import fetch_cached
 
 WIN_EVENTS_RAW_BASE = (
     "https://raw.githubusercontent.com/duckxing/windows-itpro-docs/master/"

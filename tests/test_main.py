@@ -805,7 +805,7 @@ class TestFetchSpec:
             mock_client.get = AsyncMock(return_value=mock_response)
 
             with patch(
-                "sigma.mcp.knowledge.specification.httpx.AsyncClient",
+                "sigma.mcp.knowledge.fetch.httpx.AsyncClient",
                 return_value=mock_client,
             ):
                 result = await fetch_spec(test_url)
@@ -853,7 +853,7 @@ class TestConcurrentFetches:
 
         _spec_cache.pop(SPEC_URL_RULES, None)
         fake = _SlowCountingClient(_RULES_MD)
-        with patch("sigma.mcp.knowledge.specification.httpx.AsyncClient", new=fake):
+        with patch("sigma.mcp.knowledge.fetch.httpx.AsyncClient", new=fake):
             async with Client(mcp) as client:
                 results = await asyncio.gather(
                     *[client.read_resource("sigma://specification") for _ in range(8)]
@@ -868,7 +868,7 @@ class TestConcurrentFetches:
         _win_event_content_cache.pop("4624", None)
         fake = _SlowCountingClient(_WIN_EVENTS_SAMPLE_MD)
         try:
-            with patch("sigma.mcp.knowledge.specification.httpx.AsyncClient", new=fake):
+            with patch("sigma.mcp.knowledge.fetch.httpx.AsyncClient", new=fake):
                 async with Client(mcp) as client:
                     results = await asyncio.gather(
                         *[
@@ -892,7 +892,7 @@ class TestConcurrentFetches:
         _spec_cache.pop(test_url, None)
         fake = _SlowCountingClient("recovered", fail_first=1)
         try:
-            with patch("sigma.mcp.knowledge.specification.httpx.AsyncClient", new=fake):
+            with patch("sigma.mcp.knowledge.fetch.httpx.AsyncClient", new=fake):
                 outcomes = await asyncio.gather(
                     *[fetch_spec(test_url) for _ in range(4)],
                     return_exceptions=True,
@@ -1055,9 +1055,7 @@ class TestWindowsEventsResource:
 
     @pytest.mark.anyio
     async def test_get_windows_event_returns_markdown(self) -> None:
-        with patch(
-            "sigma.mcp.knowledge.specification.httpx.AsyncClient"
-        ) as mock_client_cls:
+        with patch("sigma.mcp.knowledge.fetch.httpx.AsyncClient") as mock_client_cls:
             mock_response = mock_client_cls.return_value.__aenter__.return_value
             mock_response.get = mock_response.get
             import asyncio
@@ -1080,9 +1078,7 @@ class TestWindowsEventsResource:
 
     @pytest.mark.anyio
     async def test_get_windows_event_cached_after_first_fetch(self) -> None:
-        with patch(
-            "sigma.mcp.knowledge.specification.httpx.AsyncClient"
-        ) as mock_client_cls:
+        with patch("sigma.mcp.knowledge.fetch.httpx.AsyncClient") as mock_client_cls:
             mock_response = mock_client_cls.return_value.__aenter__.return_value
 
             async def _fake_get(url: str) -> Any:
@@ -1102,9 +1098,7 @@ class TestWindowsEventsResource:
     @pytest.mark.anyio
     async def test_get_windows_event_uses_cache_on_second_call(self) -> None:
         _win_event_content_cache["4624"] = _WIN_EVENTS_SAMPLE_MD
-        with patch(
-            "sigma.mcp.knowledge.specification.httpx.AsyncClient"
-        ) as mock_client_cls:
+        with patch("sigma.mcp.knowledge.fetch.httpx.AsyncClient") as mock_client_cls:
             async with Client(mcp) as client:
                 contents = await client.read_resource(
                     "sigma://events/windows/security/4624"
