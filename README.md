@@ -23,6 +23,8 @@ and other MCP clients.
 | `validate_pipeline` | Validate a processing pipeline (YAML); returns errors, style warnings and a summary of its transformations |
 | `apply_pipeline` | Apply one or more processing pipelines to a rule and show the result: field mappings, failures, state and the transformed detections |
 | `analyze_pipeline_coverage` | Measure which SigmaHQ logsources and fields a processing pipeline supports, maps, rejects or leaves untouched |
+| `list_conversion_targets` | List installed pySigma backends with their output formats, correlation methods and compatible processing pipelines |
+| `convert_rule` | Convert Sigma rules to queries for an installed backend, optionally with processing pipelines |
 | `list_resources` / `read_resource` | List and read every resource below, for clients that support tools but not resources |
 
 ### Resources
@@ -185,11 +187,31 @@ or `dropped`.
 
 To keep the server responsive, one call accepts at most 500 transformations
 (`apply_pipeline` additionally at most 1 000 000 transformations × detection
-values), and `analyze_pipeline_coverage` and `apply_pipeline` stop after
-`SIGMA_MCP_TOOL_TIME_LIMIT` seconds (default 20, `0` = no limit).  The
-coverage analysis then reports `complete: false` with the most used
-logsources; `apply_pipeline` counts the remaining rules in `skipped_rules`.
-`search_rules` uses the first 32 keywords of a query.
+values), and `analyze_pipeline_coverage`, `apply_pipeline` and `convert_rule`
+stop after `SIGMA_MCP_TOOL_TIME_LIMIT` seconds (default 20, `0` = no limit).
+The coverage analysis then reports `complete: false` with the most used
+logsources; `apply_pipeline` and `convert_rule` count the remaining rules in
+`skipped_rules`.  `search_rules` uses the first 32 keywords of a query.
+
+### Converting rules to SIEM queries
+
+`list_conversion_targets` and `convert_rule` use the pySigma backends
+installed in the server's Python environment; backends are optional and are
+not dependencies of this server.  Install one in the same environment, for
+example `pip install pysigma-backend-splunk` or start the server with
+`uvx --with pysigma-backend-splunk sigma-mcp-server`.  With no backend
+installed, `list_conversion_targets` returns an empty `targets` list and a
+message explaining how to add one.  Call it first to get a backend's `id`,
+its output formats, correlation methods and the installed pipelines allowed
+for it.
+
+`convert_rule` applies installed named pipelines (`pipelines`) and/or pipeline
+YAML documents (`pipeline_yamls`) with the same validation, safe policy,
+item/work limits and time limit as `apply_pipeline`, then converts each rule
+separately.  A rule that fails conversion is reported in its own result
+without stopping the other rules.  Correlation rules need all referenced rules
+in the same YAML, separated by `---`.  Both tools are available in public
+mode; they read no files supplied by clients.
 
 ---
 
@@ -229,7 +251,7 @@ https://<host>/mcp` or as a custom connector in claude.ai.
 | `SIGMA_MCP_MAX_INPUT_BYTES` | `524288` | Maximum size of a tool call's arguments; `0` = unlimited |
 | `SIGMA_MCP_RATE_LIMIT` | `5` | Requests per second and client; `0` = unlimited |
 | `SIGMA_MCP_MAX_CONCURRENT_TOOLS` | `4` | Tool calls running at the same time |
-| `SIGMA_MCP_TOOL_TIME_LIMIT` | `20` | Seconds after which `analyze_pipeline_coverage` and `apply_pipeline` stop with partial results (also outside public mode); `0` = unlimited |
+| `SIGMA_MCP_TOOL_TIME_LIMIT` | `20` | Seconds after which `analyze_pipeline_coverage`, `apply_pipeline` and `convert_rule` stop with partial results (also outside public mode); `0` = unlimited |
 | `FORWARDED_ALLOW_IPS` | `*` | Proxies whose `X-Forwarded-For` header names the client (uvicorn); restrict it when the server is reachable without a proxy |
 
 Public mode only limits what one process accepts.  Set a request size limit,
@@ -369,6 +391,70 @@ default configuration (all validators) applies again.
 ```json
 {"validator_names": ["identifier_existence", "identifier_uniqueness"]}
 ```
+
+---
+
+### `list_conversion_targets`
+
+List the pySigma backends installed in the server's Python environment.
+
+**Arguments**
+
+None.
+
+**Returns**
+
+`{"targets": [...]}`, one entry per installed backend:
+
+| Key | Type | Description |
+|---|---|---|
+| `id` | `string` | Identifier to pass as `target` to `convert_rule` |
+| `name` | `string` | Human-readable backend name |
+| `description` | `string` | First paragraph of the backend's docstring (may be empty) |
+| `formats` | `object` | Supported output formats: format id → description |
+| `default_format` | `string` | Output format used when `convert_rule` is called with `default` |
+| `correlation_methods` | `object` | Supported correlation methods: method id → description |
+| `default_correlation_method` | `string \| null` | Method used when `correlation_method` is omitted |
+| `requires_pipeline` | `boolean` | Whether the backend declares that it needs a processing pipeline |
+| `pipelines` | `array[string]` | Installed pipeline ids whose `allowed_backends` permit this backend |
+
+With no backend installed, `targets` is `[]` and `message` explains how to
+install one.
+
+---
+
+### `convert_rule`
+
+Convert Sigma rules to queries using an installed pySigma backend.
+
+**Arguments**
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `rule_yaml` | `string` | — | One or more Sigma rules in YAML; correlation rules need their referenced rules in the same YAML |
+| `target` | `string` | — | Backend `id` from `list_conversion_targets` |
+| `pipelines` | `array[string] \| null` | `null` | Identifiers of installed processing pipelines to apply |
+| `pipeline_yamls` | `array[string] \| null` | `null` | Processing pipelines as complete YAML documents |
+| `output_format` | `string` | `"default"` | Output format supported by the backend |
+| `correlation_method` | `string \| null` | `null` | Correlation method supported by the backend; `null` = backend default |
+
+**Returns**
+
+`{"target": ..., "output_format": ..., "pipeline_order": [...], "rules": [...], "note": ...}`.
+
+Each entry of `rules` has `title`, `id`, `kind` (`rule` or `correlation`),
+`status` (`ok` or `failed`), `error`, `queries` and, on success, `output`
+(the result of the backend's output-format finalization, e.g. a string for a
+`str` format or a list of dicts for a `list_of_dict` format).  A failed rule
+has `error` with `message`, `exception` and `transformation` (`null`), and no
+`output`; the other rules are still converted.  Rules referenced only by a
+correlation rule can have an empty `queries` list.
+
+On invalid input (unknown target, output format, correlation method or
+pipeline, incompatible pipeline, bad YAML, no rule, missing referenced rule,
+or pipeline limits exceeded) the dict holds only `error`.  When the time
+limit is reached, `skipped_rules` counts the rules not converted and
+`message` explains it.
 
 ---
 
